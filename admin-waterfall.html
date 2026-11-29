@@ -2,336 +2,480 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Waterfall</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <title>瀑布流 | Telegraph-Image</title>
 <style>
+  :root {
+    --accent: #0297f8;
+    --ink: #3d4a5c;
+    --muted: #9aa5b4;
+    --line: #eef1f4;
+  }
   * { box-sizing: border-box; }
 
+  html { -webkit-text-size-adjust: 100%; }
   body {
     margin: 0;
     min-height: 100vh;
-    padding: 12px;
-    background: linear-gradient(90deg, #ffd7e4 0%, #c8f1ff 100%);
+    background: #f5f7fa;
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+      "Hiragino Sans GB", "Microsoft YaHei", "Source Han Sans SC", sans-serif;
+    /* momentum scrolling hints for older iOS WebKit */
+    -webkit-overflow-scrolling: touch;
   }
 
   ::-webkit-scrollbar { width: 8px; height: 8px; }
   ::-webkit-scrollbar-corner { background-color: transparent; }
-  ::-webkit-scrollbar-thumb {
-    background-color: #49b1f5;
-    background-image: -webkit-linear-gradient(45deg, hsla(0, 0%, 100%, .4) 25%, transparent 0, transparent 50%, hsla(0, 0%, 100%, .4) 0, hsla(0, 0%, 100%, .4) 75%, transparent 0, transparent);
-    border-radius: 2em;
-  }
-  ::-webkit-scrollbar-track { background-color: rgba(73, 177, 245, .2); border-radius: 2em; }
+  ::-webkit-scrollbar-thumb { background: #c3cdd8; border-radius: 2em; }
+  ::-webkit-scrollbar-track { background: transparent; }
 
-  .box {
-    width: 100%;
-    max-width: 1600px;
-    margin: 0 auto;
-    column-count: 4;
-    column-gap: 12px;
+  /* ---- top bar ---- */
+  .topbar {
+    position: sticky; top: 0; z-index: 5;
+    display: flex; align-items: center; gap: 12px;
+    height: 52px; padding: 0 16px;
+    background: rgba(255, 255, 255, .92);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--line);
   }
+  .topbar .title { font-size: 15px; font-weight: 800; }
+  .topbar .count { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .topbar .spacer { flex: 1; }
+  .topbar a {
+    color: var(--accent); text-decoration: none;
+    font-size: 13px; font-weight: 600;
+    padding: 6px 12px; border-radius: 20px;
+    background: rgba(2, 151, 248, .08);
+  }
+  .topbar a:active { opacity: .7; }
 
-  .gallery-item {
-    display: block;
-    width: 100%;
-    height: auto;
-    margin: 0 0 12px;
-    padding: 5px;
-    border-radius: 20px;
-    break-inside: avoid;
+  /* ---- masonry ---- */
+  .stage { max-width: 1600px; margin: 0 auto; padding: 12px 12px 40px; }
+  .masonry { position: relative; width: 100%; }
+  .masonry.is-empty { min-height: 50vh; }
+
+  .cell {
+    position: absolute; left: 0; top: 0;
+    border-radius: 12px; overflow: hidden;
+    background: #e7ecf2;
+    box-shadow: 0 1px 3px rgba(12, 12, 13, .08);
     cursor: zoom-in;
+    will-change: transform;
+  }
+  .cell img {
+    display: block; width: 100%; height: 100%;
+    object-fit: cover;
+    opacity: 0;
+    transition: opacity .25s ease;
+  }
+  .cell img.ready { opacity: 1; }
+  .cell:active { transform-origin: center; filter: brightness(.92); }
+
+  /* skeleton shimmer while the image is loading */
+  .cell::before {
+    content: '';
+    position: absolute; inset: 0;
+    background: linear-gradient(100deg, #e7ecf2 40%, #f3f6fa 50%, #e7ecf2 60%);
+    background-size: 200% 100%;
+    animation: shimmer 1.4s linear infinite;
+  }
+  .cell.loaded::before { display: none; }
+  @keyframes shimmer {
+    from { background-position: 120% 0; }
+    to   { background-position: -80% 0; }
   }
 
-  @media (max-width: 1100px) { .box { column-count: 3; } }
-  @media (max-width: 760px) {
-    body { padding: 8px; }
-    .box { column-count: 2; column-gap: 8px; }
-    .gallery-item { margin-bottom: 8px; }
+  /* ---- states ---- */
+  .state-box {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 12px; color: var(--muted); font-size: 13px;
   }
-  @media (max-width: 420px) { .box { column-count: 1; } }
+  .state-box.error { color: #e5484d; }
+  .spinner {
+    width: 26px; height: 26px;
+    border: 3px solid var(--line); border-top-color: var(--accent);
+    border-radius: 50%; animation: spin .8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
 
-  #loadMore {
-    display: block;
-    min-height: 42px;
-    margin: 16px auto;
-    padding: 8px 20px;
-    border: 0;
-    border-radius: 8px;
-    background: #49b1f5;
-    color: #fff;
-    font-size: 15px;
-    cursor: pointer;
-  }
-  #loadMore:disabled { cursor: wait; opacity: .7; }
-  #loadMore[hidden] { display: none; }
-  #loadSentinel { height: 1px; }
-  .preview-placeholder { display: block; break-inside: avoid; }
-
-  #bigimg {
-    display: none;
-    position: fixed;
-    z-index: 10;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    background-color: rgba(0, 0, 0, .75);
-    touch-action: pan-y;
-    cursor: zoom-out;
-  }
-  #bigimg .preview-image {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    width: auto;
-    height: auto;
-    max-width: 95vw;
-    max-height: 95vh;
-    margin: 0;
-    padding: 0;
-    border-radius: 0;
-    object-fit: contain;
-    cursor: zoom-out;
-    transform: translate(-50%, -50%);
-  }
-  .preview-nav {
-    display: none;
-    position: absolute;
-    top: 50%;
-    z-index: 11;
-    width: 48px;
+  #bottom {
     height: 48px;
-    margin-top: -24px;
-    border: 0;
-    border-radius: 50%;
-    background: rgba(0, 0, 0, .55);
-    color: #fff;
-    font-size: 30px;
-    line-height: 48px;
-    text-align: center;
+    display: flex; align-items: center; justify-content: center;
+    color: var(--muted); font-size: 12px;
+  }
+  #bottom .spinner { width: 20px; height: 20px; }
+  #loadSentinel { height: 1px; }
+
+  /* ---- lightbox ---- */
+  #viewer {
+    display: none;
+    position: fixed; inset: 0; z-index: 20;
+    background: rgba(10, 14, 22, .88);
+    touch-action: pan-y;
+    -webkit-user-select: none; user-select: none;
+  }
+  #viewer.open { display: block; }
+  #viewer .frame {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden;
+  }
+  #viewer img {
+    max-width: 96vw; max-height: 92vh;
+    border-radius: 4px;
+    box-shadow: 0 10px 50px rgba(0, 0, 0, .5);
+    transition: transform .18s ease, opacity .18s ease;
+    will-change: transform;
+  }
+  #viewer .counter {
+    position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
+    color: rgba(255, 255, 255, .85); font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    background: rgba(0, 0, 0, .35); padding: 5px 14px; border-radius: 20px;
+  }
+  #viewer .close {
+    position: absolute; top: 10px; right: 10px; z-index: 2;
+    width: 40px; height: 40px; padding: 0;
+    border: 0; border-radius: 50%;
+    background: rgba(0, 0, 0, .45); color: #fff;
+    font-size: 20px; line-height: 40px; text-align: center;
     cursor: pointer;
   }
-  .preview-nav-prev { left: 16px; }
-  .preview-nav-next { right: 16px; }
-  .preview-nav:disabled { opacity: .35; cursor: default; }
+  #viewer .nav {
+    display: none;
+    position: absolute; top: 50%; z-index: 2;
+    width: 46px; height: 46px; margin-top: -23px;
+    border: 0; border-radius: 50%;
+    background: rgba(0, 0, 0, .5); color: #fff;
+    font-size: 26px; line-height: 46px; text-align: center;
+    cursor: pointer;
+  }
+  #viewer .nav:disabled { opacity: .3; cursor: default; }
+  #viewer .nav-prev { left: 14px; }
+  #viewer .nav-next { right: 14px; }
   @media (hover: hover) and (pointer: fine) {
-    #bigimg.show-nav .preview-nav { display: block; }
+    #viewer .nav { display: block; }
   }
   @media (max-width: 760px) {
-    .preview-nav-prev { left: 8px; }
-    .preview-nav-next { right: 8px; }
+    #viewer .nav-prev { left: 8px; }
+    #viewer .nav-next { right: 8px; }
   }
 </style>
 </head>
 <body>
-  <main>
-    <div class="box" aria-label="图片瀑布流"></div>
-    <button id="loadMore" type="button">加载更多</button>
+
+  <header class="topbar">
+    <span class="title">瀑布流</span>
+    <span class="count" id="count"></span>
+    <span class="spacer"></span>
+    <a href="./admin.html">返回后台</a>
+  </header>
+
+  <main class="stage">
+    <div class="masonry is-empty" id="masonry" aria-label="图片瀑布流">
+      <div class="state-box" id="state">
+        <div class="spinner"></div>
+        <span>正在加载图片…</span>
+      </div>
+    </div>
+    <div id="bottom" hidden><div class="spinner"></div></div>
     <div id="loadSentinel" aria-hidden="true"></div>
   </main>
-  <div id="bigimg" role="dialog" aria-modal="true" aria-label="图片预览">
-    <button class="preview-nav preview-nav-prev" type="button" aria-label="上一张">‹</button>
-    <button class="preview-nav preview-nav-next" type="button" aria-label="下一张">›</button>
+
+  <div id="viewer" role="dialog" aria-modal="true" aria-label="图片预览">
+    <button class="close" type="button" aria-label="关闭">✕</button>
+    <span class="counter" id="counter"></span>
+    <div class="frame"><img id="viewer-img" alt=""></div>
+    <button class="nav nav-prev" type="button" aria-label="上一张">‹</button>
+    <button class="nav nav-next" type="button" aria-label="下一张">›</button>
   </div>
 
 <script>
-  const PAGE_SIZE = 30;
-  let cursor = null;
-  let isLoading = false;
-  let hasLoadedFirstPage = false;
-  let activePreview = null;
-  let previewPlaceholder = null;
-  let touchStartX = null;
-  let touchStartY = null;
-  // Keep the listing sequence independent of DOM moves made while previewing.
-  const galleryImages = [];
+(function () {
+  'use strict';
 
-  const gallery = document.querySelector('.box');
-  const loadMoreButton = document.getElementById('loadMore');
-  const loadSentinel = document.getElementById('loadSentinel');
-  const bigImg = document.getElementById('bigimg');
-  const prevButton = bigImg.querySelector('.preview-nav-prev');
-  const nextButton = bigImg.querySelector('.preview-nav-next');
+  var PAGE_SIZE = 30;
+  var GAP = 10;
+  var EST_RATIO = 1.25;          // height/width guess before an image loads
+  var RATIO_MIN = 0.35, RATIO_MAX = 3.2;
 
-  async function loadMore() {
-    if (isLoading || (hasLoadedFirstPage && !cursor)) return;
+  var masonry = document.getElementById('masonry');
+  var stateBox = document.getElementById('state');
+  var bottom = document.getElementById('bottom');
+  var sentinel = document.getElementById('loadSentinel');
+  var countEl = document.getElementById('count');
+  var viewer = document.getElementById('viewer');
+  var viewerImg = document.getElementById('viewer-img');
+  var counterEl = document.getElementById('counter');
 
+  var items = [];               // { el, ratio, loaded, name }
+  var cursor = null;
+  var isLoading = false;
+  var viewerIndex = -1;
+  var rafPending = false;
+  var lastLayoutWidth = 0;
+
+  // ---- masonry engine -------------------------------------------------
+  // Absolute positioning keyed to the shortest column: appending new items
+  // never moves already-placed ones, so scrolling stays stable on mobile.
+  function columnCount(width) {
+    if (width < 480) return 2;
+    if (width < 768) return 2;
+    if (width < 1100) return 3;
+    if (width < 1500) return 4;
+    return 5;
+  }
+
+  function itemHeight(item, colWidth) {
+    var ratio = item.loaded ? Math.min(RATIO_MAX, Math.max(RATIO_MIN, item.ratio)) : EST_RATIO;
+    return Math.round(colWidth * ratio);
+  }
+
+  function relayout() {
+    var width = masonry.clientWidth;
+    if (!width) return;
+    lastLayoutWidth = width;
+
+    var count = columnCount(width);
+    var colWidth = Math.floor((width - GAP * (count - 1)) / count);
+    var colHeights = new Array(count).fill(0);
+
+    for (var i = 0; i < items.length; i++) {
+      var col = 0;
+      for (var c = 1; c < count; c++) {
+        if (colHeights[c] < colHeights[col]) col = c;
+      }
+      var x = col * (colWidth + GAP);
+      var y = colHeights[col];
+      var h = itemHeight(items[i], colWidth);
+
+      var style = items[i].el.style;
+      style.width = colWidth + 'px';
+      style.height = h + 'px';
+      style.transform = 'translate3d(' + x + 'px,' + y + 'px,0)';
+
+      colHeights[col] = y + h + GAP;
+    }
+
+    var total = Math.max.apply(null, colHeights.concat([0]));
+    masonry.style.height = Math.max(0, total - GAP) + 'px';
+  }
+
+  function scheduleLayout() {
+    if (rafPending) return;
+    rafPending = true;
+    requestAnimationFrame(function () {
+      rafPending = false;
+      relayout();
+    });
+  }
+
+  window.addEventListener('resize', function () {
+    // Only re-layout when the width actually changed (mobile URL-bar show/hide
+    // fires resize with the same width and would otherwise jitter the grid).
+    if (masonry.clientWidth !== lastLayoutWidth) scheduleLayout();
+  });
+
+  // ---- data ------------------------------------------------------------
+  function fileUrl(id) {
+    return '/file/' + encodeURIComponent(id);
+  }
+
+  function isVideoId(id) {
+    return /\.(mp4|webm|mov|m4v|ogv)$/i.test(id);
+  }
+
+  function loadMore() {
+    if (isLoading || (items.length && !cursor)) return;
     isLoading = true;
-    loadMoreButton.disabled = true;
-    loadMoreButton.textContent = '加载中…';
+    bottom.hidden = false;
 
-    const params = new URLSearchParams({ limit: String(PAGE_SIZE) });
+    var params = new URLSearchParams({ limit: String(PAGE_SIZE) });
     if (cursor) params.set('cursor', cursor);
 
-    try {
-      const response = await fetch(`./api/manage/list?${params}`, {
-        method: 'GET',
-        credentials: 'include'
+    fetch('./api/manage/list?' + params, { credentials: 'include' })
+      .then(function (res) {
+        if (res.status === 401) {
+          location.href = './api/manage/login';
+          return null;
+        }
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.json();
+      })
+      .then(function (data) {
+        if (!data) return;
+        cursor = data.list_complete ? null : (data.cursor || null);
+        appendBatch(data.keys || []);
+        if (!cursor) bottom.textContent = '没有更多了';
+      })
+      .catch(function () {
+        bottom.textContent = '加载失败，请检查网络后刷新重试';
+      })
+      .finally(function () {
+        isLoading = false;
+        if (cursor) bottom.hidden = true;
       });
-
-      if (response.status === 401) {
-        alert('请先登录');
-        window.location.href = './api/manage/login';
-        return;
-      }
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-
-      const data = await response.json();
-      cursor = data.list_complete ? null : (data.cursor || null);
-      hasLoadedFirstPage = true;
-
-      const fragment = document.createDocumentFragment();
-      for (const image of data.keys || []) {
-        if (/\.(mp4|webm|mov|m4v)$/i.test(image.name)) continue;
-
-        const img = document.createElement('img');
-        img.className = 'gallery-item';
-        img.loading = 'lazy';
-        img.decoding = 'async';
-        img.alt = image.name;
-        img.src = `/file/${encodeURIComponent(image.name)}`;
-        img.addEventListener('click', () => showBigImg(img));
-        galleryImages.push(img);
-        fragment.appendChild(img);
-      }
-      gallery.appendChild(fragment);
-
-      loadMoreButton.hidden = !cursor;
-    } catch (error) {
-      console.error('Failed to load image list:', error);
-      alert('同步失败，请检查网络');
-    } finally {
-      isLoading = false;
-      loadMoreButton.disabled = false;
-      if (!loadMoreButton.hidden) loadMoreButton.textContent = '加载更多';
-    }
   }
 
-  loadMoreButton.addEventListener('click', loadMore);
+  function appendBatch(keys) {
+    var fragment = document.createDocumentFragment();
+    for (var i = 0; i < keys.length; i++) {
+      if (isVideoId(keys[i].name)) continue;
+      fragment.appendChild(buildCell(keys[i].name));
+    }
+    if (!items.length && !fragment.childNodes.length) {
+      renderState('empty');
+      return;
+    }
+    if (stateBox.parentNode) stateBox.remove();
+    masonry.classList.remove('is-empty');
+    masonry.appendChild(fragment);
+    countEl.textContent = '共 ' + items.length + ' 张';
+    scheduleLayout();
+  }
+
+  function buildCell(name) {
+    var cell = document.createElement('div');
+    cell.className = 'cell';
+
+    var img = document.createElement('img');
+    img.loading = 'lazy';
+    img.decoding = 'async';
+    img.alt = name;
+    img.dataset.src = fileUrl(name);
+
+    var item = { el: cell, ratio: EST_RATIO, loaded: false, name: name };
+    items.push(item);
+
+    img.addEventListener('load', function () {
+      item.loaded = true;
+      if (img.naturalWidth > 0) {
+        item.ratio = img.naturalHeight / img.naturalWidth;
+      }
+      img.classList.add('ready');
+      cell.classList.add('loaded');
+      scheduleLayout();           // batched per frame, no per-image thrash
+    });
+
+    img.addEventListener('error', function () {
+      item.loaded = true;         // keep layout stable even for broken files
+      cell.classList.add('loaded');
+      scheduleLayout();
+    });
+
+    cell.addEventListener('click', function () {
+      openViewer(items.indexOf(item));
+    });
+
+    // Set the real src in the next frame: elements start absolutely
+    // positioned before the first layout pass, so lazy images observe a
+    // stable position instead of (0,0).
+    requestAnimationFrame(function () {
+      img.src = img.dataset.src;
+    });
+
+    cell.appendChild(img);
+    return cell;
+  }
+
+  function renderState(kind, message) {
+    masonry.style.height = '';
+    stateBox.className = 'state-box' + (kind === 'error' ? ' error' : '');
+    stateBox.textContent = '';
+    var spin = document.createElement('div');
+    spin.className = 'spinner';
+    stateBox.appendChild(spin);
+    stateBox.appendChild(document.createTextNode(
+      kind === 'error' ? (message || '加载失败') : '暂无图片记录'
+    ));
+  }
 
   if ('IntersectionObserver' in window) {
-    const loadObserver = new IntersectionObserver(entries => {
-      if (entries.some(entry => entry.isIntersecting)) loadMore();
-    }, { rootMargin: '600px 0px' });
-    loadObserver.observe(loadSentinel);
+    new IntersectionObserver(function (entries) {
+      if (entries.some(function (entry) { return entry.isIntersecting; })) loadMore();
+    }, { rootMargin: '800px 0px' }).observe(sentinel);
+  } else {
+    window.addEventListener('scroll', function () {
+      if (sentinel.getBoundingClientRect().top < window.innerHeight + 800) loadMore();
+    });
   }
 
-  function getGalleryImages() {
-    // The active preview is temporarily moved into the overlay, but stays part
-    // of this ordered list so navigation always follows the original sequence.
-    return galleryImages.filter(img => img.isConnected);
+  // ---- lightbox ---------------------------------------------------------
+  function openViewer(index) {
+    if (index < 0 || index >= items.length) return;
+    viewerIndex = index;
+    viewerImg.src = fileUrl(items[index].name);
+    updateViewer();
+    viewer.classList.add('open');
+    document.body.style.overflow = 'hidden';
   }
 
-  function showBigImg(img) {
-    if (activePreview) closeBigImg();
-
-    const rect = img.getBoundingClientRect();
-    const style = getComputedStyle(img);
-    previewPlaceholder = document.createElement('span');
-    previewPlaceholder.className = 'preview-placeholder';
-    previewPlaceholder.style.width = `${rect.width}px`;
-    previewPlaceholder.style.height = `${rect.height}px`;
-    previewPlaceholder.style.marginBottom = style.marginBottom;
-    img.before(previewPlaceholder);
-
-    activePreview = img;
-    img.classList.remove('gallery-item');
-    img.classList.add('preview-image');
-    bigImg.appendChild(img);
-    bigImg.classList.add('show-nav');
-    bigImg.style.display = 'block';
-    updatePreviewNav();
+  function updateViewer() {
+    counterEl.textContent = (viewerIndex + 1) + ' / ' + items.length;
+    prevBtn.disabled = viewerIndex <= 0;
+    nextBtn.disabled = viewerIndex >= items.length - 1;
   }
 
-  function closeBigImg() {
-    if (activePreview && previewPlaceholder?.isConnected) {
-      activePreview.classList.remove('preview-image');
-      activePreview.classList.add('gallery-item');
-      previewPlaceholder.replaceWith(activePreview);
-    }
-    activePreview = null;
-    previewPlaceholder = null;
-    touchStartX = null;
-    touchStartY = null;
-    bigImg.classList.remove('show-nav');
-    bigImg.style.display = 'none';
+  function moveViewer(offset) {
+    var target = viewerIndex + offset;
+    if (target < 0 || target >= items.length) return;
+    viewerIndex = target;
+    viewerImg.style.opacity = '0';
+    viewerImg.src = fileUrl(items[target].name);
+    requestAnimationFrame(function () { viewerImg.style.opacity = '1'; });
+    updateViewer();
   }
 
-  function updatePreviewNav() {
-    if (!activePreview) return;
-    const images = getGalleryImages();
-    const index = images.indexOf(activePreview);
-    prevButton.disabled = index <= 0;
-    nextButton.disabled = index < 0 || index >= images.length - 1;
+  function closeViewer() {
+    viewer.classList.remove('open');
+    viewerImg.src = '';
+    document.body.style.overflow = '';
+    viewerIndex = -1;
   }
 
-  function movePreview(offset) {
-    if (!activePreview) return;
+  var prevBtn = viewer.querySelector('.nav-prev');
+  var nextBtn = viewer.querySelector('.nav-next');
 
-    const images = getGalleryImages();
-    const index = images.indexOf(activePreview);
-    const target = images[index + offset];
-    if (!target) return;
+  viewer.querySelector('.close').addEventListener('click', closeViewer);
+  prevBtn.addEventListener('click', function (e) { e.stopPropagation(); moveViewer(-1); });
+  nextBtn.addEventListener('click', function (e) { e.stopPropagation(); moveViewer(1); });
 
-    activePreview.classList.remove('preview-image');
-    activePreview.classList.add('gallery-item');
-    previewPlaceholder.replaceWith(activePreview);
-
-    const rect = target.getBoundingClientRect();
-    const style = getComputedStyle(target);
-    previewPlaceholder = document.createElement('span');
-    previewPlaceholder.className = 'preview-placeholder';
-    previewPlaceholder.style.width = `${rect.width}px`;
-    previewPlaceholder.style.height = `${rect.height}px`;
-    previewPlaceholder.style.marginBottom = style.marginBottom;
-    target.before(previewPlaceholder);
-
-    activePreview = target;
-    target.classList.remove('gallery-item');
-    target.classList.add('preview-image');
-    bigImg.appendChild(target);
-    updatePreviewNav();
-  }
-
-  prevButton.addEventListener('click', event => {
-    event.stopPropagation();
-    movePreview(-1);
-  });
-
-  nextButton.addEventListener('click', event => {
-    event.stopPropagation();
-    movePreview(1);
-  });
-
-  bigImg.addEventListener('click', event => {
-    if (event.target === bigImg || event.target.classList.contains('preview-image')) {
-      closeBigImg();
-    }
-  });
-
-  bigImg.addEventListener('touchstart', event => {
-    if (event.touches.length !== 1) return;
-    touchStartX = event.touches[0].clientX;
-    touchStartY = event.touches[0].clientY;
+  // swipe left/right to navigate, swipe down to dismiss
+  var touchX = null, touchY = null, touchTime = 0;
+  viewer.addEventListener('touchstart', function (e) {
+    if (e.touches.length !== 1) return;
+    touchX = e.touches[0].clientX;
+    touchY = e.touches[0].clientY;
+    touchTime = Date.now();
   }, { passive: true });
 
-  bigImg.addEventListener('touchend', event => {
-    if (touchStartX === null || touchStartY === null) return;
-    const touch = event.changedTouches[0];
-    const deltaX = touch.clientX - touchStartX;
-    const deltaY = touch.clientY - touchStartY;
-    touchStartX = null;
-    touchStartY = null;
+  viewer.addEventListener('touchend', function (e) {
+    if (touchX === null) return;
+    var touch = e.changedTouches[0];
+    var dx = touch.clientX - touchX;
+    var dy = touch.clientY - touchY;
+    touchX = touchY = null;
 
-    if (Math.abs(deltaX) < 50 || Math.abs(deltaX) <= Math.abs(deltaY)) return;
-    movePreview(deltaX < 0 ? 1 : -1);
+    var quick = Date.now() - touchTime < 600;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5 && quick) {
+      moveViewer(dx < 0 ? 1 : -1);
+    } else if (dy > 90 && Math.abs(dy) > Math.abs(dx) * 1.5 && quick) {
+      closeViewer();
+    }
   }, { passive: true });
 
-  document.addEventListener('keydown', event => {
-    if (!activePreview) return;
-    if (event.key === 'Escape') closeBigImg();
-    if (event.key === 'ArrowLeft') movePreview(-1);
-    if (event.key === 'ArrowRight') movePreview(1);
+  document.addEventListener('keydown', function (e) {
+    if (!viewer.classList.contains('open')) return;
+    if (e.key === 'Escape') closeViewer();
+    if (e.key === 'ArrowLeft') moveViewer(-1);
+    if (e.key === 'ArrowRight') moveViewer(1);
   });
+
+  loadMore();
+})();
 </script>
 </body>
 </html>
