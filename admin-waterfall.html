@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Waterfall</title>
+<style>
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    padding: 12px;
+    background: linear-gradient(90deg, #ffd7e4 0%, #c8f1ff 100%);
+  }
+
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-corner { background-color: transparent; }
+  ::-webkit-scrollbar-thumb {
+    background-color: #49b1f5;
+    background-image: -webkit-linear-gradient(45deg, hsla(0, 0%, 100%, .4) 25%, transparent 0, transparent 50%, hsla(0, 0%, 100%, .4) 0, hsla(0, 0%, 100%, .4) 75%, transparent 0, transparent);
+    border-radius: 2em;
+  }
+  ::-webkit-scrollbar-track { background-color: rgba(73, 177, 245, .2); border-radius: 2em; }
+
+  .box {
+    width: 100%;
+    max-width: 1600px;
+    margin: 0 auto;
+    column-count: 4;
+    column-gap: 12px;
+  }
+
+  .gallery-item {
+    display: block;
+    width: 100%;
+    height: auto;
+    margin: 0 0 12px;
+    padding: 5px;
+    border-radius: 20px;
+    break-inside: avoid;
+    cursor: zoom-in;
+  }
+
+  @media (max-width: 1100px) { .box { column-count: 3; } }
+  @media (max-width: 760px) {
+    body { padding: 8px; }
+    .box { column-count: 2; column-gap: 8px; }
+    .gallery-item { margin-bottom: 8px; }
+  }
+  @media (max-width: 420px) { .box { column-count: 1; } }
+
+  #loadMore {
+    display: block;
+    min-height: 42px;
+    margin: 16px auto;
+    padding: 8px 20px;
+    border: 0;
+    border-radius: 8px;
+    background: #49b1f5;
+    color: #fff;
+    font-size: 15px;
+    cursor: pointer;
+  }
+  #loadMore:disabled { cursor: wait; opacity: .7; }
+  #loadMore[hidden] { display: none; }
+  #loadSentinel { height: 1px; }
+  .preview-placeholder { display: block; break-inside: avoid; }
+
+  #bigimg {
+    display: none;
+    position: fixed;
+    z-index: 10;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    background-color: rgba(0, 0, 0, .75);
+    touch-action: pan-y;
+    cursor: zoom-out;
+  }
+  #bigimg .preview-image {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: auto;
+    height: auto;
+    max-width: 95vw;
+    max-height: 95vh;
+    margin: 0;
+    padding: 0;
+    border-radius: 0;
+    object-fit: contain;
+    cursor: zoom-out;
+    transform: translate(-50%, -50%);
+  }
+  .preview-nav {
+    display: none;
+    position: absolute;
+    top: 50%;
+    z-index: 11;
+    width: 48px;
+    height: 48px;
+    margin-top: -24px;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, .55);
+    color: #fff;
+    font-size: 30px;
+    line-height: 48px;
+    text-align: center;
+    cursor: pointer;
+  }
+  .preview-nav-prev { left: 16px; }
+  .preview-nav-next { right: 16px; }
+  .preview-nav:disabled { opacity: .35; cursor: default; }
+  @media (hover: hover) and (pointer: fine) {
+    #bigimg.show-nav .preview-nav { display: block; }
+  }
+  @media (max-width: 760px) {
+    .preview-nav-prev { left: 8px; }
+    .preview-nav-next { right: 8px; }
+  }
+</style>
+</head>
+<body>
+  <main>
+    <div class="box" aria-label="图片瀑布流"></div>
+    <button id="loadMore" type="button">加载更多</button>
+    <div id="loadSentinel" aria-hidden="true"></div>
+  </main>
+  <div id="bigimg" role="dialog" aria-modal="true" aria-label="图片预览">
+    <button class="preview-nav preview-nav-prev" type="button" aria-label="上一张">‹</button>
+    <button class="preview-nav preview-nav-next" type="button" aria-label="下一张">›</button>
+  </div>
+
+<script>
+  const PAGE_SIZE = 30;
+  let cursor = null;
+  let isLoading = false;
+  let hasLoadedFirstPage = false;
+  let activePreview = null;
+  let previewPlaceholder = null;
+  let touchStartX = null;
+  let touchStartY = null;
+  // Keep the listing sequence independent of DOM moves made while previewing.
+  const galleryImages = [];
+
+  const gallery = document.querySelector('.box');
+  const loadMoreButton = document.getElementById('loadMore');
+  const loadSentinel = document.getElementById('loadSentinel');
+  const bigImg = document.getElementById('bigimg');
+  const prevButton = bigImg.querySelector('.preview-nav-prev');
+  const nextButton = bigImg.querySelector('.preview-nav-next');
+
+  async function loadMore() {
+    if (isLoading || (hasLoadedFirstPage && !cursor)) return;
+
+    isLoading = true;
+    loadMoreButton.disabled = true;
+    loadMoreButton.textContent = '加载中…';
+
+    const params = new URLSearchParams({ limit: String(PAGE_SIZE) });
+    if (cursor) params.set('cursor', cursor);
+
+    try {
+      const response = await fetch(`./api/manage/list?${params}`, {
+        method: 'GET',
+        credentials: 'include'
+      });
+
+      if (response.status === 401) {
+        alert('请先登录');
+        window.location.href = './api/manage/login';
+        return;
+      }
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+      const data = await response.json();
+      cursor = data.list_complete ? null : (data.cursor || null);
+      hasLoadedFirstPage = true;
+
+      const fragment = document.createDocumentFragment();
+      for (const image of data.keys || []) {
+        if (/\.(mp4|webm|mov|m4v)$/i.test(image.name)) continue;
+
+        const img = document.createElement('img');
+        img.className = 'gallery-item';
+        img.loading = 'lazy';
+        img.decoding = 'async';
+        img.alt = image.name;
+        img.src = `/file/${encodeURIComponent(image.name)}`;
+        img.addEventListener('click', () => showBigImg(img));
+        galleryImages.push(img);
+        fragment.appendChild(img);
+      }
+      gallery.appendChild(fragment);
+
+      loadMoreButton.hidden = !cursor;
+    } catch (error) {
+      console.error('Failed to load image list:', error);
+      alert('同步失败，请检查网络');
+    } finally {
+      isLoading = false;
+      loadMoreButton.disabled = false;
+      if (!loadMoreButton.hidden) loadMoreButton.textContent = '加载更多';
+    }
+  }
+
+  loadMoreButton.addEventListener('click', loadMore);
+
+  if ('IntersectionObserver' in window) {
+    const loadObserver = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) loadMore();
+    }, { rootMargin: '600px 0px' });
+    loadObserver.observe(loadSentinel);
+  }
+
+  function getGalleryImages() {
+    // The active preview is temporarily moved into the overlay, but stays part
+    // of this ordered list so navigation always follows the original sequence.
+    return galleryImages.filter(img => img.isConnected);
+  }
+
+  function showBigImg(img) {
+    if (activePreview) closeBigImg();
+
+    const rect = img.getBoundingClientRect();
+    const style = getComputedStyle(img);
+    previewPlaceholder = document.createElement('span');
+    previewPlaceholder.className = 'preview-placeholder';
+    previewPlaceholder.style.width = `${rect.width}px`;
+    previewPlaceholder.style.height = `${rect.height}px`;
+    previewPlaceholder.style.marginBottom = style.marginBottom;
+    img.before(previewPlaceholder);
+
+    activePreview = img;
+    img.classList.remove('gallery-item');
+    img.classList.add('preview-image');
+    bigImg.appendChild(img);
+    bigImg.classList.add('show-nav');
+    bigImg.style.display = 'block';
+    updatePreviewNav();
+  }
+
+  function closeBigImg() {
+    if (activePreview && previewPlaceholder?.isConnected) {
+      activePreview.classList.remove('preview-image');
+      activePreview.classList.add('gallery-item');
+      previewPlaceholder.replaceWith(activePreview);
+    }
+    activePreview = null;
+    previewPlaceholder = null;
+    touchStartX = null;
+    touchStartY = null;
+    bigImg.classList.remove('show-nav');
+    bigImg.style.display = 'none';
+  }
+
+  function updatePreviewNav() {
+    if (!activePreview) return;
+    const images = getGalleryImages();
+    const index = images.indexOf(activePreview);
+    prevButton.disabled = index <= 0;
+    nextButton.disabled = index < 0 || index >= images.length - 1;
+  }
+
+  function movePreview(offset) {
+    if (!activePreview) return;
+
+    const images = getGalleryImages();
+    const index = images.indexOf(activePreview);
+    const target = images[index + offset];
+    if (!target) return;
+
+    activePreview.classList.remove('preview-image');
+    activePreview.classList.add('gallery-item');
+    previewPlaceholder.replaceWith(activePreview);
+
+    const rect = target.getBoundingClientRect();
+    const style = getComputedStyle(target);
+    previewPlaceholder = document.createElement('span');
+    previewPlaceholder.className = 'preview-placeholder';
+    previewPlaceholder.style.width = `${rect.width}px`;
+    previewPlaceholder.style.height = `${rect.height}px`;
+    previewPlaceholder.style.marginBottom = style.marginBottom;
+    target.before(previewPlaceholder);
+
+    activePreview = target;
+    target.classList.remove('gallery-item');
+    target.classList.add('preview-image');
+    bigImg.appendChild(target);
+    updatePreviewNav();
+  }
+
+  prevButton.addEventListener('click', event => {
+    event.stopPropagation();
+    movePreview(-1);
+  });
+
+  nextButton.addEventListener('click', event => {
+    event.stopPropagation();
+    movePreview(1);
+  });
+
+  bigImg.addEventListener('click', event => {
+    if (event.target === bigImg || event.target.classList.contains('preview-image')) {
+      closeBigImg();
+    }
+  });
+
+  bigImg.addEventListener('touchstart', event => {
+    if (event.touches.length !== 1) return;
+    touchStartX = event.touches[0].clientX;
+    touchStartY = event.touches[0].clientY;
+  }, { passive: true });
+
+  bigImg.addEventListener('touchend', event => {
+    if (touchStartX === null || touchStartY === null) return;
+    const touch = event.changedTouches[0];
+    const deltaX = touch.clientX - touchStartX;
+    const deltaY = touch.clientY - touchStartY;
+    touchStartX = null;
+    touchStartY = null;
+
+    if (Math.abs(deltaX) < 50 || Math.abs(deltaX) <= Math.abs(deltaY)) return;
+    movePreview(deltaX < 0 ? 1 : -1);
+  }, { passive: true });
+
+  document.addEventListener('keydown', event => {
+    if (!activePreview) return;
+    if (event.key === 'Escape') closeBigImg();
+    if (event.key === 'ArrowLeft') movePreview(-1);
+    if (event.key === 'ArrowRight') movePreview(1);
+  });
+</script>
+</body>
+</html>

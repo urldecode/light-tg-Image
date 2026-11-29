@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>管理后台 | Telegraph-Image</title>
+<style>
+:root {
+  --accent: #0297f8;
+  --accent-soft: rgba(2, 151, 248, .1);
+  --ink: #3d4a5c;
+  --body: #5e6878;
+  --muted: #9aa5b4;
+  --line: #eef1f4;
+  --ok: #1bc1a1;
+  --warn: #f5a524;
+  --err: #e5484d;
+  --card-shadow: 0 0 32px 0 rgba(12, 12, 13, .08), 0 2px 16px 0 rgba(12, 12, 13, .04);
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: #f5f7fa;
+  color: var(--body);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+    "Hiragino Sans GB", "Microsoft YaHei", "Source Han Sans SC", sans-serif;
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ---- topbar ---- */
+.topbar {
+  position: sticky; top: 0; z-index: 5;
+  display: flex; align-items: center; gap: 14px;
+  padding: 0 22px; height: 58px;
+  background: rgba(255, 255, 255, .92);
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--line);
+}
+.topbar .title { font-size: 17px; font-weight: 800; color: var(--ink); letter-spacing: .3px; }
+.topbar .count { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.topbar .spacer { flex: 1; }
+.searchbox {
+  display: flex; align-items: center; gap: 6px;
+  padding: 0 12px; height: 34px; min-width: 220px;
+  background: #f4f6f8; border: 1px solid var(--line); border-radius: 34px;
+  transition: border-color .15s, background .15s;
+}
+.searchbox:focus-within { border-color: rgba(2, 151, 248, .5); background: #fff; }
+.searchbox input {
+  border: 0; outline: none; background: transparent; width: 100%;
+  font: inherit; color: var(--ink);
+}
+.searchbox svg { width: 15px; height: 15px; color: var(--muted); flex: none; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  border: 1px solid transparent; border-radius: 34px; cursor: pointer;
+  background: var(--accent); color: #fff;
+  font: 600 12px/1 inherit; font-family: inherit;
+  padding: 8px 16px; white-space: nowrap;
+  transition: background .15s, border-color .15s, color .15s;
+}
+.btn:hover { background: #1ea3fa; }
+.btn:active { transform: translateY(1px); }
+.btn.ghost { background: transparent; color: var(--body); border-color: #dde3e9; }
+.btn.ghost:hover { background: #f7f9fb; border-color: #cfd6de; color: var(--ink); }
+.btn .icon { width: 14px; height: 14px; }
+
+/* ---- toolbar filters ---- */
+.toolbar {
+  max-width: 1280px; margin: 18px auto 0; padding: 0 22px;
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+}
+.chip {
+  border: 1px solid #dde3e9; background: #fff; color: var(--body);
+  border-radius: 34px; padding: 6px 14px; cursor: pointer;
+  font: 600 12px/1 inherit; font-family: inherit;
+  transition: all .15s;
+}
+.chip:hover { border-color: var(--accent); color: var(--accent); }
+.chip.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.toolbar .hint { font-size: 12px; color: var(--muted); margin-left: auto; }
+
+/* ---- grid ---- */
+.grid {
+  max-width: 1280px; margin: 14px auto; padding: 0 22px 30px;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 14px;
+}
+.card {
+  background: #fff; border-radius: 10px; overflow: hidden;
+  box-shadow: var(--card-shadow);
+  display: flex; flex-direction: column;
+  transition: transform .15s, box-shadow .15s;
+}
+.card:hover { transform: translateY(-2px); }
+.thumb {
+  position: relative; width: 100%; aspect-ratio: 4 / 3;
+  background: #f1f3f6 center / cover no-repeat; cursor: zoom-in;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 34px; color: var(--muted);
+}
+.thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.badges { position: absolute; top: 8px; left: 8px; display: flex; gap: 5px; }
+.badge {
+  font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 20px;
+  color: #fff; letter-spacing: .3px;
+}
+.badge.block { background: var(--err); }
+.badge.white { background: var(--ok); }
+.badge.liked { background: #f0619b; }
+.badge.video { background: rgba(24, 30, 42, .7); }
+.card .info { padding: 10px 12px 4px; min-width: 0; }
+.card .name {
+  font-size: 12px; font-weight: 600; color: var(--ink);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.card .meta { font-size: 11px; color: var(--muted); margin-top: 3px; display: flex; gap: 6px; }
+.card .actions {
+  display: flex; gap: 4px; padding: 8px 10px 10px; margin-top: auto;
+}
+.card .actions button {
+  flex: 1; border: 0; border-radius: 7px; cursor: pointer;
+  background: transparent; color: var(--body);
+  font: 600 11px/1 inherit; font-family: inherit; padding: 7px 0;
+  transition: background .15s, color .15s;
+}
+.card .actions button:hover { background: var(--accent-soft); color: var(--accent); }
+.card .actions button.warn:hover { background: rgba(245, 165, 36, .12); color: #94620f; }
+.card .actions button.danger:hover { background: rgba(229, 72, 77, .1); color: var(--err); }
+.card.removing { opacity: .35; pointer-events: none; }
+
+/* ---- states ---- */
+.state-box {
+  grid-column: 1 / -1; text-align: center; padding: 60px 20px;
+  color: var(--muted); font-size: 13px;
+}
+.state-box.error { color: var(--err); }
+.spinner {
+  width: 26px; height: 26px; margin: 0 auto 12px;
+  border: 3px solid var(--line); border-top-color: var(--accent);
+  border-radius: 50%; animation: spin .8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+#sentinel { height: 1px; }
+
+/* ---- lightbox ---- */
+#lightbox {
+  display: none; position: fixed; inset: 0; z-index: 20;
+  background: rgba(10, 14, 22, .82);
+  align-items: center; justify-content: center;
+  cursor: zoom-out;
+}
+#lightbox.open { display: flex; }
+#lightbox .stage {
+  max-width: 94vw; max-height: 90vh;
+  display: flex; align-items: center; justify-content: center;
+}
+#lightbox img, #lightbox video {
+  max-width: 94vw; max-height: 90vh; border-radius: 6px;
+  box-shadow: 0 10px 50px rgba(0, 0, 0, .5);
+}
+#lightbox .caption {
+  position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%);
+  color: rgba(255, 255, 255, .85); font-size: 12px;
+  max-width: 80vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+/* ---- toast ---- */
+#toast {
+  position: fixed; left: 50%; bottom: 34px; transform: translateX(-50%) translateY(18px);
+  background: rgba(24, 30, 42, .94); color: #fff; padding: 10px 20px; border-radius: 40px;
+  font-size: 13px; opacity: 0; pointer-events: none; z-index: 30;
+  transition: opacity .2s, transform .2s;
+}
+#toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+@media (max-width: 700px) {
+  .topbar { flex-wrap: wrap; height: auto; padding: 10px 16px; row-gap: 8px; }
+  .searchbox { min-width: 0; flex: 1; order: 3; }
+  .toolbar, .grid { padding-left: 16px; padding-right: 16px; }
+  .grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
+}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <span class="title">图片管理后台</span>
+  <span class="count" id="count">已加载 0 条</span>
+  <span class="spacer"></span>
+  <label class="searchbox">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+    <input id="search" type="search" placeholder="按文件名搜索" autocomplete="off">
+  </label>
+  <a class="btn ghost" href="./admin-waterfall.html">瀑布流视图</a>
+  <button class="btn ghost" id="logout" type="button" hidden>退出登录</button>
+</header>
+
+<div class="toolbar" id="filters">
+  <button class="chip active" data-filter="all" type="button">全部</button>
+  <button class="chip" data-filter="liked" type="button">收藏</button>
+  <button class="chip" data-filter="white" type="button">白名单</button>
+  <button class="chip" data-filter="block" type="button">黑名单</button>
+  <button class="chip" data-filter="video" type="button">视频</button>
+  <span class="hint">列表为 KV 记录，删除记录不会删除源文件</span>
+</div>
+
+<main class="grid" id="grid">
+  <div class="state-box" id="state">
+    <div class="spinner"></div>正在加载图片列表…
+  </div>
+</main>
+<div id="sentinel"></div>
+
+<div id="lightbox" role="dialog" aria-label="图片预览">
+  <div class="stage" id="stage"></div>
+  <div class="caption" id="caption"></div>
+</div>
+<div id="toast"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  var PAGE_SIZE = 100;
+  var items = [];            // { id, metadata }
+  var nextCursor = null;
+  var loading = false;
+  var currentFilter = 'all';
+  var searchTimer = null;
+
+  var grid = document.getElementById('grid');
+  var state = document.getElementById('state');
+  var countEl = document.getElementById('count');
+  var searchInput = document.getElementById('search');
+  var lightbox = document.getElementById('lightbox');
+  var stage = document.getElementById('stage');
+  var caption = document.getElementById('caption');
+  var toast = document.getElementById('toast');
+  var toastTimer = null;
+
+  function requestUrl(includeCursor) {
+    var url = './api/manage/list?limit=' + PAGE_SIZE;
+    if (currentSearch()) url += '&prefix=' + encodeURIComponent(currentSearch());
+    if (includeCursor && nextCursor) url += '&cursor=' + encodeURIComponent(nextCursor);
+    return url;
+  }
+
+  function currentSearch() {
+    return searchInput.value.trim();
+  }
+
+  function fetchList(includeCursor) {
+    return fetch(requestUrl(includeCursor), { credentials: 'include' }).then(function (res) {
+      if (res.status === 401) {
+        location.href = './api/manage/login';
+        return null;
+      }
+      return res.json();
+    });
+  }
+
+  function loadFirst() {
+    loading = true;
+    renderState('loading');
+    fetchList(false).then(function (result) {
+      loading = false;
+      if (!result) return;
+      items = result.keys || [];
+      nextCursor = result.list_complete ? null : result.cursor;
+      render();
+      observeSentinel();
+    }).catch(function () {
+      loading = false;
+      renderState('error', '列表加载失败，请检查网络');
+    });
+  }
+
+  function loadMore() {
+    if (loading || !nextCursor) return;
+    loading = true;
+    fetchList(true).then(function (result) {
+      loading = false;
+      if (!result) return;
+      items = items.concat(result.keys || []);
+      nextCursor = result.list_complete ? null : result.cursor;
+      render();
+    }).catch(function () {
+      loading = false;
+      showToast('加载更多失败，请检查网络');
+    });
+  }
+
+  // ---- rendering ----
+  function visibleItems() {
+    return items.filter(function (entry) {
+      var meta = entry.metadata || {};
+      switch (currentFilter) {
+        case 'liked': return !!meta.liked;
+        case 'white': return meta.ListType === 'White';
+        case 'block': return meta.ListType === 'Block';
+        case 'video': return isVideoId(entry.name);
+        default: return true;
+      }
+    });
+  }
+
+  function isVideoId(id) {
+    return /\.(mp4|m4v|mov|webm|ogv)$/i.test(id);
+  }
+
+  function renderState(kind, message) {
+    grid.textContent = '';
+    var box = document.createElement('div');
+    box.className = 'state-box' + (kind === 'error' ? ' error' : '');
+    if (kind === 'loading') {
+      var spin = document.createElement('div');
+      spin.className = 'spinner';
+      box.appendChild(spin);
+      box.appendChild(document.createTextNode('正在加载图片列表…'));
+    } else if (kind === 'error') {
+      box.textContent = message || '加载失败';
+    } else {
+      box.textContent = '暂无记录';
+    }
+    grid.appendChild(box);
+  }
+
+  function render() {
+    grid.textContent = '';
+    var list = visibleItems();
+    countEl.textContent = '已加载 ' + items.length + ' 条 · 当前显示 ' + list.length + ' 条';
+
+    if (!list.length) {
+      renderState('empty');
+      return;
+    }
+
+    var fragment = document.createDocumentFragment();
+    list.forEach(function (entry) {
+      fragment.appendChild(buildCard(entry));
+    });
+    grid.appendChild(fragment);
+  }
+
+  function buildCard(entry) {
+    var meta = entry.metadata || {};
+    var card = document.createElement('div');
+    card.className = 'card';
+    card.dataset.id = entry.name;
+
+    var thumb = document.createElement('div');
+    thumb.className = 'thumb';
+    if (isVideoId(entry.name)) {
+      var video = document.createElement('video');
+      video.src = fileUrl(entry.name);
+      video.muted = true;
+      video.preload = 'metadata';
+      video.playsInline = true;
+      thumb.appendChild(video);
+      thumb.appendChild(makeBadge('video', '视频'));
+    } else {
+      var img = document.createElement('img');
+      img.loading = 'lazy';
+      img.alt = '';
+      img.src = fileUrl(entry.name);
+      thumb.appendChild(img);
+    }
+    if (meta.ListType === 'Block') thumb.appendChild(makeBadge('block', '黑名单'));
+    if (meta.ListType === 'White') thumb.appendChild(makeBadge('white', '白名单'));
+    if (meta.liked) thumb.appendChild(makeBadge('liked', '收藏'));
+    thumb.addEventListener('click', function () { openLightbox(entry); });
+    card.appendChild(thumb);
+
+    var info = document.createElement('div');
+    info.className = 'info';
+    var name = document.createElement('div');
+    name.className = 'name';
+    name.textContent = meta.fileName || entry.name;
+    name.title = entry.name;
+    var metaRow = document.createElement('div');
+    metaRow.className = 'meta';
+    metaRow.appendChild(document.createTextNode(formatSize(meta.fileSize)));
+    if (meta.TimeStamp) {
+      var sep = document.createElement('span');
+      sep.textContent = '·';
+      metaRow.appendChild(sep);
+      metaRow.appendChild(document.createTextNode(formatDate(meta.TimeStamp)));
+    }
+    info.appendChild(name);
+    info.appendChild(metaRow);
+    card.appendChild(info);
+
+    var actions = document.createElement('div');
+    actions.className = 'actions';
+    actions.appendChild(actionButton('复制', function () { copyLink(entry); }, ''));
+    actions.appendChild(actionButton('收藏', function () { toggleLike(entry); }, ''));
+    actions.appendChild(actionButton(meta.ListType === 'White' ? '取消白' : '白名单', function () { markList(entry, 'white'); }, 'warn'));
+    actions.appendChild(actionButton(meta.ListType === 'Block' ? '取消黑' : '黑名单', function () { markList(entry, 'block'); }, 'warn'));
+    actions.appendChild(actionButton('删除', function () { removeRecord(entry); }, 'danger'));
+    card.appendChild(actions);
+
+    return card;
+  }
+
+  function makeBadge(kind, text) {
+    var badge = document.createElement('span');
+    badge.className = 'badge ' + kind;
+    badge.textContent = text;
+    return badge;
+  }
+
+  function actionButton(label, handler, extra) {
+    var button = document.createElement('button');
+    button.type = 'button';
+    if (extra) button.className = extra;
+    button.textContent = label;
+    button.addEventListener('click', handler);
+    return button;
+  }
+
+  // ---- actions (POST endpoints accept both GET and POST) ----
+  function manageAction(entry, action, confirmText, done) {
+    if (confirmText && !confirm(confirmText)) return;
+    var card = cardOf(entry.name);
+    if (card) card.classList.add('removing');
+    fetch('./api/manage/' + action + '/' + encodeURIComponent(entry.name), {
+      method: 'POST',
+      credentials: 'include',
+    }).then(function (res) {
+      if (res.status === 401) { location.href = './api/manage/login'; return null; }
+      return res.text();
+    }).then(function (result) {
+      if (result === null) return;
+      if (done) done(result);
+      else showToast('操作成功');
+      if (card) card.classList.remove('removing');
+    }).catch(function () {
+      if (card) card.classList.remove('removing');
+      showToast('操作失败，请检查网络');
+    });
+  }
+
+  function cardOf(id) {
+    return grid.querySelector('.card[data-id="' + cssEscape(id) + '"]');
+  }
+
+  function cssEscape(value) {
+    if (window.CSS && CSS.escape) return CSS.escape(value);
+    return value.replace(/[^a-zA-Z0-9_-]/g, '\\$&');
+  }
+
+  function copyLink(entry) {
+    var shortId = entry.metadata && entry.metadata.shortId;
+    var text = location.origin + '/file/' + (shortId || entry.name);
+    copyText(text).then(function () {
+      showToast('已复制文件链接');
+    }, function () {
+      showToast('复制失败');
+    });
+  }
+
+  function toggleLike(entry) {
+    manageAction(entry, 'toggleLike/' + encodeURIComponent(entry.name), null, function () {
+      entry.metadata.liked = !(entry.metadata && entry.metadata.liked);
+      render();
+    });
+  }
+
+  function markList(entry, type) {
+    var isSet = entry.metadata && entry.metadata.ListType === (type === 'white' ? 'White' : 'Block');
+    var label = type === 'white' ? '白名单' : '黑名单';
+    var url = (type === 'white' ? 'white' : 'block') + '/' + encodeURIComponent(entry.name) + (isSet ? '?reset=true' : '');
+    manageAction(entry, url,
+      isSet ? ('确认将「' + (entry.metadata.fileName || entry.name) + '」移出' + label + '吗？')
+            : ('确认将「' + (entry.metadata.fileName || entry.name) + '」加入' + label + '吗？'),
+      function (result) {
+        try { entry.metadata = JSON.parse(result); } catch (e) { /* keep old metadata */ }
+        render();
+      });
+  }
+
+  function removeRecord(entry) {
+    manageAction(entry, 'delete/' + encodeURIComponent(entry.name),
+      '确认删除该记录吗？这不会删除源文件；如需禁止访问请加入黑名单。',
+      function () {
+        items = items.filter(function (item) { return item.name !== entry.name; });
+        render();
+        showToast('记录已删除');
+      });
+  }
+
+  // ---- lightbox ----
+  function openLightbox(entry) {
+    stage.textContent = '';
+    caption.textContent = (entry.metadata && entry.metadata.fileName) || entry.name;
+    if (isVideoId(entry.name)) {
+      var video = document.createElement('video');
+      video.src = fileUrl(entry.name);
+      video.controls = true;
+      video.autoplay = true;
+      stage.appendChild(video);
+    } else {
+      var img = document.createElement('img');
+      img.src = fileUrl(entry.name);
+      img.alt = '';
+      stage.appendChild(img);
+    }
+    lightbox.classList.add('open');
+  }
+
+  lightbox.addEventListener('click', function (event) {
+    if (event.target.tagName === 'VIDEO') return;
+    closeLightbox();
+  });
+  document.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape') closeLightbox();
+  });
+
+  function closeLightbox() {
+    lightbox.classList.remove('open');
+    stage.textContent = '';
+  }
+
+  // ---- helpers ----
+  function fileUrl(id) {
+    return '/file/' + encodeURIComponent(id);
+  }
+
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text);
+    }
+    return new Promise(function (resolve, reject) {
+      var textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      var ok = document.execCommand('copy');
+      document.body.removeChild(textarea);
+      ok ? resolve() : reject(new Error('copy failed'));
+    });
+  }
+
+  function showToast(message) {
+    toast.textContent = message;
+    toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toast.classList.remove('show'); }, 1800);
+  }
+
+  function formatSize(bytes) {
+    if (bytes == null) return '未知大小';
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+    return (bytes / 1024 / 1024).toFixed(2) + ' MB';
+  }
+
+  function formatDate(timestamp) {
+    var date = new Date(timestamp);
+    if (isNaN(date.getTime())) return '';
+    var pad = function (n) { return n < 10 ? '0' + n : '' + n; };
+    return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate());
+  }
+
+  // ---- events ----
+  document.getElementById('filters').addEventListener('click', function (event) {
+    var chip = event.target.closest('.chip');
+    if (!chip) return;
+    currentFilter = chip.dataset.filter;
+    this.querySelectorAll('.chip').forEach(function (other) {
+      other.classList.toggle('active', other === chip);
+    });
+    render();
+  });
+
+  searchInput.addEventListener('input', function () {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(function () {
+      items = [];
+      nextCursor = null;
+      loadFirst();
+    }, 300);
+  });
+
+  document.getElementById('logout').addEventListener('click', function () {
+    location.href = './api/manage/logout';
+  });
+
+  var sentinelObserver = null;
+  function observeSentinel() {
+    if (!('IntersectionObserver' in window) || !nextCursor) return;
+    if (!sentinelObserver) {
+      sentinelObserver = new IntersectionObserver(function (entries) {
+        if (entries.some(function (entry) { return entry.isIntersecting; })) loadMore();
+      }, { rootMargin: '600px 0px' });
+    }
+    sentinelObserver.observe(document.getElementById('sentinel'));
+  }
+
+  // ---- init ----
+  fetch('./api/manage/check', { credentials: 'include' }).then(function (res) {
+    return res.text();
+  }).then(function (result) {
+    if (result === 'true') document.getElementById('logout').hidden = false;
+  }).catch(function () { /* check endpoint unavailable: keep going */ });
+
+  loadFirst();
+})();
+</script>
+</body>
+</html>
